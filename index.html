@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MasjidHub</title>
+  <meta name="description" content="Portal masjid: donasi, jadwal kegiatan, dan laporan keuangan yang transparan.">
+  <meta name="theme-color" content="#2F4A3D">
+  <!-- Hanya berkas sendiri, API Apps Script, dan tombol masuk Google yang boleh dimuat -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self'; img-src 'self' data: blob:; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com">
+  <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/config.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <a class="lompat" href="#utama" data-act="keIsi">Langsung ke isi</a>
+
+  <!-- Portal publik dan jamaah -->
+  <div id="portal" class="portal" hidden>
+    <header class="p-atas">
+      <button class="merek" data-ke="beranda"><span class="logo" data-ikon="mosque"></span><b>MasjidHub</b></button>
+      <nav class="p-nav-atas" id="navAtas" aria-label="Menu utama"></nav>
+      <button class="ikon-btn" data-act="notif" aria-label="Notifikasi"><span data-ikon="bell"></span><i class="titik" hidden></i></button>
+    </header>
+    <main id="isiPortal" tabindex="-1"></main>
+    <nav class="p-nav" id="navBawah" aria-label="Menu utama"></nav>
+  </div>
+
+  <!-- Panel admin -->
+  <div id="panel" class="panel" hidden>
+    <aside class="sisi" id="sisi" aria-label="Menu panel admin">
+      <button class="merek" data-ke="dasbor"><span class="logo" data-ikon="mosque"></span><span><b>MasjidHub</b><small>Admin Panel</small></span></button>
+      <nav id="navSisi"></nav>
+      <div class="sisi-bawah">
+        <button data-ke="beranda"><span data-ikon="external-link"></span>Lihat Portal</button>
+        <button data-act="keluar" class="keluar"><span data-ikon="log-out"></span>Keluar</button>
+        <div class="sisi-masjid"><span data-ikon="shield-check"></span><span><b id="namaMasjidSisi"></b><small id="periodeSisi"></small></span></div>
+      </div>
+    </aside>
+    <div class="tirai" data-act="tutupSisi"></div>
+    <div class="kerja">
+      <header class="k-atas">
+        <button class="ikon-btn hanya-kecil" data-act="bukaSisi" aria-label="Buka menu"><span data-ikon="menu"></span></button>
+        <div class="cari cari-global">
+          <span data-ikon="search"></span>
+          <input id="cariGlobal" type="search" placeholder="Cari jamaah, donasi, atau menu..." aria-label="Cari di seluruh aplikasi" autocomplete="off">
+          <div id="hasilGlobal" class="apung" hidden></div>
+        </div>
+        <span id="statusSimpan" class="status-simpan" role="status"></span>
+        <button class="ikon-btn" data-act="notif" aria-label="Notifikasi"><span data-ikon="bell"></span><i class="titik" hidden></i></button>
+        <button class="akun" data-ke="profil" id="akun" aria-label="Profil saya"></button>
+      </header>
+      <main id="isiPanel" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <main id="masuk" class="masuk pola" hidden></main>
+
+  <div id="kotakNotif" class="apung kotak-notif" hidden></div>
+  <dialog id="dialog" aria-labelledby="dialogJudul"></dialog>
+  <div id="roti" class="roti" role="status" aria-live="polite"></div>
+
+</body>
+</html>
