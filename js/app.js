@@ -320,7 +320,7 @@ async function kosongkanAntre() {
     setTimeout(sinkron, 1200);
   } catch (err) {
     if (token !== asal) return;
-    if (err.kode === 'SESI') return keluar('Sesi berakhir. Silakan masuk kembali.');
+    if (err.kode === 'SESI') return pakaiTokenTab() || keluar('Sesi berakhir. Silakan masuk kembali.');
     percobaan++;
     if (err.jaringan || err.kode === 'SIBUK' || percobaan < 3) tungguUlang = Math.min(30000, 2000 * 2 ** (percobaan - 1));
     else {
@@ -367,10 +367,12 @@ async function sinkron() {
     const h = await server('apiSinkron', token, B.versi, B.aku?.peran || '');
     if (token !== asal) return;
     sinkronTerakhir = Date.now();
+    // Server memperpanjang sesi perangkat yang aktif. Ditunda bila ada kiriman yang masih memakai token lama.
+    if (h.token && !mengirim) { token = h.token; Simpan.taruh('token', token); }
     terimaData(h);
     pramuatBukti();
   } catch (err) {
-    if (err.kode === 'SESI' && token === asal) keluar('Sesi berakhir. Silakan masuk kembali.');
+    if (err.kode === 'SESI' && token === asal && !pakaiTokenTab()) keluar('Sesi berakhir. Silakan masuk kembali.');
     else if (memuat()) gagalMuat(err);
   } finally { sedangSinkron = false; }
 }
@@ -389,9 +391,21 @@ function layarPenuh(ikon, judul, teks, ulang) {
 }
 
 /* ================= 4. SESI ================= */
+/** Tab lain di perangkat ini mungkin sudah menerima token yang lebih baru. */
+function pakaiTokenTab() {
+  const t = Simpan.ambil('token');
+  if (!t || t === token) return false;
+  token = t;
+  setTimeout(sinkron, 0);
+  return true;
+}
+
 function mulaiSesi(m) {
   token = m.token;
   Simpan.taruh('token', token);
+  Simpan.hapus('ingat');
+  // Meminta browser tidak membuang simpanan situs saat memori penuh. Boleh ditolak.
+  navigator.storage?.persist?.().catch(() => {});
   B = kosongkan();
   terimaData(m.data);
   ke(pengurus() ? 'dasbor' : 'beranda');
@@ -405,7 +419,9 @@ function buangPanel() {
   ['penyaluran', 'inventaris'].forEach(k => delete F[k]);
 }
 
-function keluar(pesan) {
+/** ingat: perangkat tetap dikenali, jadi masuk berikutnya tidak memerlukan kode email. */
+function keluar(pesan, ingat) {
+  if (ingat && token && B.aku) Simpan.taruh('ingat', { token, nama: B.aku.nama, email: B.aku.email });
   token = null;
   Antre = [];
   percobaan = 0;
@@ -919,7 +935,7 @@ HAL.profil = {
       ahli: ahli.map(k => `<div class="keahlian-saya"><div><button class="nama" data-act="keahlianUbah" data-id="${e(k.id)}">${e(k.nama)}${ik('pencil')}</button><span class="redup kecil">${e(k.peran)}</span></div><div><span class="redup kecil">Ketersediaan untuk masjid</span>${sakelar(k.tersedia, 'Ketersediaan ' + k.nama, 'keahlianSedia', k.id)}</div></div>`).join('') || '<p class="redup">Bagikan keahlian Anda agar pengurus dapat mengajak Anda berkolaborasi.</p>',
       donasi: dn.slice(0, 10).map(d => `<div class="baris"><div class="tubuh"><b class="num">${rp(d.nominal)}</b><br><span class="redup kecil">${e(d.jenis)} • ${tglPendek(d.waktu)}${d.status === 'Ditolak' && d.catatan ? ' • ' + e(d.catatan) : ''}</span></div>${d.status === 'Terverifikasi' ? `<button class="tautan" data-act="kwitansi" data-id="${e(d.id)}">${ik('download')}Kwitansi</button>` : status(d.status)}</div>`).join('') || '<p class="redup" style="padding:12px 0">Belum ada donasi yang dikirim dari akun ini.</p>',
       menu: (pengurus() ? baris('layout-dashboard', 'Buka Panel Admin', 'data-ke="dasbor"') : '') + baris('pencil', 'Ubah Data Diri', 'data-act="profilUbah"') +
-        `<div class="menu-baris">${ik(temaGelap() ? 'moon' : 'sun')}<span>Mode Gelap</span>${sakelar(temaGelap(), 'Mode gelap', 'tema')}</div><button class="menu-baris merah" data-act="keluar">${ik('log-out')}<span>Keluar</span></button>`
+        `<div class="menu-baris">${ik(temaGelap() ? 'moon' : 'sun')}<span>Mode Gelap</span>${sakelar(temaGelap(), 'Mode gelap', 'tema')}</div>${D.aku.ingat ? baris('shield-check', 'Keluar dari Perangkat Lain', 'data-act="keluarLain"') : ''}<button class="menu-baris merah" data-act="keluar">${ik('log-out')}<span>Keluar</span></button>`
     });
   }
 };
@@ -948,10 +964,12 @@ async function pasangTombolGoogle() {
 HAL.masuk = {
   wadah: 'masuk', isi() {},
   buka(ubah) {
-    msk = ubah ? { ...msk, galat: '', sibuk: false, ...ubah } : { tahap: clientId ? 'awal' : 'email' };
+    msk = ubah ? { ...msk, galat: '', sibuk: false, ...ubah } : { tahap: Simpan.ambil('ingat')?.token ? 'ingat' : clientId ? 'awal' : 'email' };
+    const kenal = Simpan.ambil('ingat') || {};
     const s = msk.sibuk, putar = s ? '<span class="putar"></span>' : '', mati = s ? 'disabled' : '';
     const teks = (act, isi) => `<button class="tautan tengah-diri" data-act="${act}">${isi}</button>`;
     const isi = {
+      ingat: () => `<button class="btn btn-p lebar" data-act="masukIngat" ${mati}>${putar}Masuk sebagai ${e(kenal.nama)}</button><p class="redup kecil">${e(kenal.email)}<br>Perangkat ini sudah dikenali, jadi tidak perlu kode.</p>` + (s ? '' : teks('masukLain', 'Pakai akun lain')),
       awal: () => (s ? `<button class="btn btn-g lebar" disabled>${putar}Memeriksa akun</button>` : '<div id="tombolGoogle" class="tombol-google"></div>') + teks('masukEmail', ik('mail') + 'Masuk dengan kode email'),
       email: () => `<form id="formEmail" class="tumpuk renggang" novalidate><div class="f"><label for="mEmail">Email terdaftar</label><input class="in" id="mEmail" type="email" autocomplete="email" value="${e(msk.email)}" placeholder="nama@email.com"></div><button class="btn btn-p lebar" ${mati}>${putar}Kirim Kode</button></form>` + (clientId ? teks('masukAwal', 'Kembali') : ''),
       kode: () => `<form id="formKode" class="tumpuk renggang" novalidate><div class="f"><label for="mKode">Kode 6 angka</label><input class="in kode" id="mKode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div><button class="btn btn-p lebar" ${mati}>${putar}Masuk</button></form>` + teks('masukEmail', 'Ganti email atau kirim ulang')
@@ -966,6 +984,19 @@ async function prosesMasuk(fn) {
   HAL.masuk.buka({ sibuk: true });
   try { await fn(); } catch (err) { HAL.masuk.buka({ galat: err.message }); }
 }
+/** Perangkat yang diingat cukup menukar tokennya dengan data terbaru. */
+const masukIngat = () => prosesMasuk(async () => {
+  const t = Simpan.ambil('ingat').token;
+  try {
+    const data = await server('apiSinkron', t, {}, '');
+    berhasilMasuk({ masuk: { token: data.token || t, data } });
+  } catch (err) {
+    if (err.kode !== 'SESI') throw err;
+    const { email } = Simpan.ambil('ingat') || {};
+    Simpan.hapus('ingat');
+    HAL.masuk.buka({ tahap: 'email', email, galat: 'Perangkat ini perlu dikenali ulang. Minta kode sekali lagi.' });
+  }
+});
 function berhasilMasuk(r) { msk = { tahap: 'awal' }; mulaiSesi(r.masuk); }
 
 /* ================= 8. HALAMAN PANEL ADMIN ================= */
@@ -1618,7 +1649,25 @@ const KLIK = {
   hapusForm: () => dlgForm.hapus(),
   bukaSisi: () => $('#sisi').classList.add('buka'),
   tutupSisi: () => $('#sisi').classList.remove('buka'),
-  keluar: () => Antre.length ? yakin('Keluar sekarang?', `${Antre.length} perubahan belum tersimpan dan akan hilang.`, () => keluar(), 'Tetap Keluar') : keluar(),
+  keluar() {
+    const n = Antre.length;
+    dialog('Keluar', `${n ? `<p class="kabar">${n} perubahan belum tersimpan dan akan hilang.</p>` : ''}<p>Perangkat ini tetap diingat, jadi Anda bisa masuk lagi tanpa kode email.</p><p class="redup kecil">Jika perangkat ini dipakai bersama orang lain, pilih Lupakan Perangkat.</p>`,
+      '<button class="btn btn-s" data-act="keluarLupa">Lupakan Perangkat</button><button class="btn btn-p" data-act="keluarIngat">Keluar</button>');
+  },
+  keluarIngat: () => keluar('', true),
+  keluarLupa: () => keluar('Anda sudah keluar. Perangkat ini tidak diingat lagi.'),
+  keluarLain: () => yakin('Keluar dari perangkat lain?', 'Semua HP dan komputer lain yang memakai akun Anda harus masuk ulang dengan kode email. Perangkat ini tetap masuk.', async () => {
+    const asal = token;
+    try {
+      const h = await server('apiKeluarSemua', asal);
+      if (token !== asal) return;
+      token = h.token;
+      Simpan.taruh('token', token);
+      roti('Perangkat lain sudah dikeluarkan');
+    } catch (err) { roti(err.message, true); }
+  }, 'Keluarkan'),
+  masukIngat: () => masukIngat(),
+  masukLain: () => HAL.masuk.buka({ tahap: clientId ? 'awal' : 'email', email: '' }),
   tema() { const t = temaGelap() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; Simpan.taruh('tema', t); gambar(true); },
   notif() {
     const k = $('#kotakNotif'), buka = k.hidden;
